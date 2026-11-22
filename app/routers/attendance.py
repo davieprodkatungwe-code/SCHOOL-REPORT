@@ -14,32 +14,36 @@ from .. import models, schemas, auth, database
 router = APIRouter(prefix="/api", tags=["Attendance"])
 
 
-# =========================
-# CLASSES
-# =========================
+def sort_students_list(students):
+    return sorted(
+        students,
+        key=lambda s: (
+            (s.full_name or f"{s.first_name or ''} {s.last_name or ''}").strip().lower(),
+            s.admission_number or ""
+        )
+    )
+
 
 @router.get("/classes")
 async def get_classes(
     db: Session = Depends(database.get_db),
     current_user: models.User = Depends(auth.get_current_user)
 ):
-    try:
-        classes = (
-            db.query(models.Class)
-            .order_by(models.Class.form.asc(), models.Class.stream.asc(), models.Class.name.asc())
-            .all()
-        )
-        result = []
-        for c in classes:
-            result.append({
-                "id": c.id,
-                "name": c.name or "",
-                "form": c.form,
-                "stream": c.stream or ""
-            })
-        return result
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Failed to load classes: {str(e)}")
+    classes = (
+        db.query(models.Class)
+        .order_by(models.Class.form.asc(), models.Class.stream.asc(), models.Class.name.asc())
+        .all()
+    )
+    result = []
+    for c in classes:
+        result.append({
+            "id": c.id,
+            "name": c.name or "",
+            "form": c.form,
+            "stream": c.stream or ""
+        })
+    return result
+
 
 @router.get("/classes-with-teachers")
 async def get_classes_with_teachers(
@@ -90,10 +94,6 @@ async def assign_form_teacher(
     }
 
 
-# =========================
-# STUDENTS
-# =========================
-
 @router.get("/classes/{class_id}/students")
 async def get_students_for_class(
     class_id: int,
@@ -102,23 +102,10 @@ async def get_students_for_class(
 ):
     students = (
         db.query(models.Student)
-        .filter(
-            models.Student.class_id == class_id,
-            models.Student.is_active == True
-        )
-        .order_by(
-            models.Student.last_name.asc(),
-            models.Student.first_name.asc(),
-            models.Student.admission_number.asc()
-        )
+        .filter(models.Student.class_id == class_id, models.Student.is_active == True)
         .all()
     )
-
-    # Also sort in Python by full name (extra safety)
-    students = sorted(
-        students,
-        key=lambda s: ((s.last_name or "").lower(), (s.first_name or "").lower(), s.admission_number or "")
-    )
+    students = sort_students_list(students)
 
     result = []
     for s in students:
@@ -134,6 +121,7 @@ async def get_students_for_class(
             "class_id": s.class_id
         })
     return result
+
 
 @router.post("/students")
 async def create_student(
@@ -181,7 +169,6 @@ async def create_student(
     db.add(student)
     db.commit()
     db.refresh(student)
-
     return {
         "message": "Student added successfully",
         "id": student.id,
@@ -219,10 +206,8 @@ async def update_student(
     student.parent_phone = payload.parent_phone
     student.parent_name = payload.parent_name
     student.is_active = True
-
     db.commit()
     db.refresh(student)
-
     return {
         "message": "Student updated successfully",
         "id": student.id,
@@ -243,7 +228,6 @@ async def delete_student(
     name = student.full_name
     student.is_active = False
     db.commit()
-
     return {"message": f"Student {name} removed successfully"}
 
 
@@ -344,7 +328,6 @@ async def import_students_excel(
         added += 1
 
     db.commit()
-
     return {
         "message": f"Import finished for {class_obj.name}",
         "added": added,
@@ -431,10 +414,6 @@ async def get_student_history(
         "history": result
     }
 
-
-# =========================
-# DAILY ATTENDANCE
-# =========================
 
 @router.post("/attendance/mark")
 async def mark_attendance(
@@ -550,18 +529,12 @@ async def get_report(
     if not class_obj:
         raise HTTPException(status_code=404, detail="Class not found")
 
-   students = (
-    db.query(models.Student)
-    .filter(models.Student.class_id == class_id, models.Student.is_active == True)
-    .all()
-)
-students = sorted(
-    students,
-    key=lambda s: (
-        (s.full_name or f"{s.first_name or ''} {s.last_name or ''}").strip().lower(),
-        s.admission_number or ""
+    students = (
+        db.query(models.Student)
+        .filter(models.Student.class_id == class_id, models.Student.is_active == True)
+        .all()
     )
-)
+    students = sort_students_list(students)
     total_students = len(students)
 
     records = (
@@ -617,17 +590,11 @@ async def download_excel_report(
         raise HTTPException(status_code=404, detail="Class not found")
 
     students = (
-    db.query(models.Student)
-    .filter(models.Student.class_id == class_id, models.Student.is_active == True)
-    .all()
-)
-students = sorted(
-    students,
-    key=lambda s: (
-        (s.full_name or f"{s.first_name or ''} {s.last_name or ''}").strip().lower(),
-        s.admission_number or ""
+        db.query(models.Student)
+        .filter(models.Student.class_id == class_id, models.Student.is_active == True)
+        .all()
     )
-)
+    students = sort_students_list(students)
     total_students = len(students)
 
     records = (
