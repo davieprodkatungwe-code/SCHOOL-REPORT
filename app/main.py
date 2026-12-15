@@ -152,48 +152,4 @@ async def setup_subjects(db: Session = Depends(get_db)):
     except Exception as e:
         db.rollback()
         return JSONResponse({"status": "error", "detail": str(e)}, status_code=500)
-@app.get("/setup-admin")
-async def setup_admin(db: Session = Depends(get_db)):
-    """TEMPORARY: create admin user. Remove after first login."""
-    try:
-        from .auth import get_password_hash
 
-        admin = db.query(models.User).filter(models.User.username == "admin").first()
-        if admin:
-            admin.hashed_password = get_password_hash("admin123")
-            admin.role = "admin"
-            admin.is_active = True
-            admin.full_name = "School Administrator"
-            action = "Admin password was RESET to admin123"
-        else:
-            admin = models.User(
-                username="admin",
-                full_name="School Administrator",
-                hashed_password=get_password_hash("admin123"),
-                role="admin",
-                is_active=True
-            )
-            db.add(admin)
-            action = "Admin user was CREATED"
-
-        # Create basic classes if missing
-        streams = ["Humanities", "Sciences", "Languages"]
-        for form in range(1, 5):
-            for stream in streams:
-                name = f"Form {form} {stream}"
-                if not db.query(models.Class).filter(models.Class.name == name).first():
-                    db.add(models.Class(name=name, form=form, stream=stream))
-
-        db.commit()
-        user_count = db.query(models.User).count()
-
-        return {
-            "status": "ok",
-            "action": action,
-            "user_count": user_count,
-            "login": {"username": "admin", "password": "admin123"},
-            "note": "Delete /setup-admin from main.py after successful login"
-        }
-    except Exception as e:
-        db.rollback()
-        return {"status": "error", "detail": str(e)}
