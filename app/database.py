@@ -2,24 +2,24 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker, declarative_base
 import os
 
-DATABASE_URL = os.getenv("DATABASE_URL")
+DATABASE_URL = os.getenv("DATABASE_URL", "").strip()
 
-if DATABASE_URL:
-    # Railway / production (PostgreSQL)
+if DATABASE_URL and DATABASE_URL.startswith(("postgres://", "postgresql://")):
+    # Production / Render PostgreSQL
     if DATABASE_URL.startswith("postgres://"):
         DATABASE_URL = DATABASE_URL.replace("postgres://", "postgresql://", 1)
 
-    # Force psycopg2 driver (more reliable on Railway)
+    # Use psycopg2 driver
     if DATABASE_URL.startswith("postgresql://"):
         DATABASE_URL = DATABASE_URL.replace("postgresql://", "postgresql+psycopg2://", 1)
 
     engine = create_engine(DATABASE_URL)
 else:
-    # Local development (SQLite)
+    # Fallback: local / temporary SQLite (works even if DATABASE_URL is missing)
     os.makedirs("data", exist_ok=True)
-    SQLALCHEMY_DATABASE_URL = "sqlite:///./data/school_register.db"
     engine = create_engine(
-        SQLALCHEMY_DATABASE_URL, connect_args={"check_same_thread": False}
+        "sqlite:///./data/school_register.db",
+        connect_args={"check_same_thread": False}
     )
 
 SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
